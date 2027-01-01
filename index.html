@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A local-first Elden Ring collectible tracker with Fextralife locations and grace-based run planning.">
+  <title>Xelden — Elden Ring Collection Tracker</title>
+  <link rel="stylesheet" href="./src/styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero__inner">
+      <p class="eyebrow">Elden Ring collection tracker</p>
+      <h1>Xelden</h1>
+      <p class="hero__copy">Track gear, magic, cookbooks, and collectibles. Plan your next pickup run by region, area, and Site of Grace.</p>
+      <p id="source-meta" class="source-meta">Loading Fextralife data…</p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel progress-panel" aria-labelledby="progress-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Your journey</p>
+          <h2 id="progress-title">Collection progress</h2>
+        </div>
+        <div class="progress-actions">
+          <button id="export-progress" class="button button--quiet" type="button">Export</button>
+          <button id="import-progress" class="button button--quiet" type="button">Import</button>
+          <button id="reset-progress" class="button button--quiet button--danger" type="button">Reset</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <div id="overall-progress" class="overall-progress"></div>
+      <div id="category-progress" class="category-grid"></div>
+    </section>
+
+    <section class="panel controls-panel" aria-label="Tracker controls">
+      <div class="view-tabs" role="tablist" aria-label="Tracker view">
+        <button id="collection-tab" class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="collection-view">Collection</button>
+        <button id="run-tab" class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="run-view">Run planner</button>
+      </div>
+      <div class="filters">
+        <label class="field field--search">
+          <span>Search</span>
+          <input id="filter-query" type="search" placeholder="Item, location, or grace" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Category</span>
+          <select id="filter-category"></select>
+        </label>
+        <label class="field">
+          <span>Map</span>
+          <select id="filter-map"></select>
+        </label>
+        <label class="field">
+          <span>Region</span>
+          <select id="filter-region"></select>
+        </label>
+        <label class="field">
+          <span>Area</span>
+          <select id="filter-area"></select>
+        </label>
+        <label class="field">
+          <span>Site of Grace</span>
+          <select id="filter-grace"></select>
+        </label>
+        <label class="field">
+          <span>Status</span>
+          <select id="filter-status">
+            <option value="remaining">Remaining</option>
+            <option value="collected">Collected</option>
+            <option value="all">All</option>
+          </select>
+        </label>
+        <button id="clear-filters" class="button button--quiet" type="button">Clear filters</button>
+      </div>
+    </section>
+
+    <p id="status-message" class="status-message" role="status" aria-live="polite"></p>
+
+    <section id="collection-view" class="panel results-panel" role="tabpanel" aria-labelledby="collection-tab">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Every collectible</p>
+          <h2>Collection checklist</h2>
+        </div>
+        <p id="collection-count" class="result-count"></p>
+      </div>
+      <div id="collection-results"></div>
+      <button id="show-more-items" class="button button--secondary show-more" type="button" hidden>Show more</button>
+    </section>
+
+    <section id="run-view" class="panel results-panel" role="tabpanel" aria-labelledby="run-tab" hidden>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Pickup routing</p>
+          <h2>Run planner</h2>
+        </div>
+        <button id="toggle-route" class="button button--secondary" type="button" aria-pressed="false">Suggest pickup order</button>
+      </div>
+      <p class="run-note">Groups use a grace named in the wiki directions when available, otherwise the nearest mapped grace. Suggested order is a straight-line estimate, not pathfinding; check the linked directions for walls, drops, and encounter requirements.</p>
+      <div id="run-results"></div>
+      <button id="show-more-groups" class="button button--secondary show-more" type="button" hidden>Show more groups</button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Item names, locations, and map markers are sourced from <a id="source-link" href="https://eldenring.wiki.fextralife.com/" target="_blank" rel="noopener">Fextralife’s Elden Ring Wiki</a>. Each entry links back to its source.</p>
+    <p>Progress is stored only in this browser. Export a backup before clearing browser data. Elden Ring belongs to FromSoftware and Bandai Namco; Xelden is an unofficial fan project.</p>
+  </footer>
+
+  <noscript><p class="noscript">Xelden needs JavaScript to filter the checklist and save progress.</p></noscript>
+</body>
+</html>
