@@ -5,7 +5,8 @@ Xelden is a local-first Elden Ring collection tracker built from Fextralife wiki
 ## Features
 
 - Check off weapons, shields, armor, ashes of war, sorceries, incantations, spirit ashes, talismans, cookbooks, gestures, runes, upgrades, key items, materials, and consumables.
-- Search and filter by category, map, region, subarea, Site of Grace, and collected status.
+- Search and filter by category, source group, map, region, subarea, Site of Grace, and collected status.
+- Sort by name or group, with headings for weapon classes, shield types, armor slots and sets, spell schools, and cookbook families.
 - Plan pickup runs grouped by **region → area → grace**.
 - Use explicit grace names from wiki directions when available; otherwise fall back to the nearest mapped grace.
 - Optionally order pickups with a straight-line nearest-neighbor suggestion.
@@ -13,6 +14,10 @@ Xelden is a local-first Elden Ring collection tracker built from Fextralife wiki
 - Open the original Fextralife item or map page from every entry.
 
 The app has no runtime dependencies, accounts, tracking, or backend. Progress never leaves the browser unless you export it.
+
+## Phone preview
+
+**[Open Xelden on your phone](https://xither.github.io/Xelden/)**. The GitHub Pages workflow tests and builds the app before deploying it. Progress is stored in the browser on each device; use JSON export/import to move a collection between devices.
 
 ## Run locally
 
@@ -51,9 +56,10 @@ The importer:
 2. Reads complete wiki category membership and batched item wikitext.
 3. Parses the Gestures index directly because its entries are not MediaWiki category members.
 4. Joins items using exact map-marker IDs, canonical wiki URLs, and conservative name aliases.
-5. Rejects incompatible cross-links instead of assigning a marker to the wrong item.
-6. Keeps stackable pickups such as seeds, tears, fragments, and materials as separate checkable entries.
-7. Prefers graces explicitly named in acquisition directions, then uses straight-line proximity to the nearest grace on the same map.
+5. Preserves weapon classes, shield types, armor slots and sets, spell schools, and cookbook families as source-backed groups.
+6. Rejects incompatible cross-links instead of assigning a marker to the wrong item.
+7. Keeps stackable pickups such as seeds, tears, fragments, and materials as separate checkable entries.
+8. Prefers graces explicitly named in acquisition directions, then uses straight-line proximity to the nearest grace on the same map.
 
 Wiki-only purchases, quest rewards, and random drops remain in the collection with their written directions and are labeled as having no exact map pin. Nearest-grace grouping and suggested ordering are planning aids, not actual in-game pathfinding; always check the linked directions for vertical layout, encounters, and quest requirements.
 

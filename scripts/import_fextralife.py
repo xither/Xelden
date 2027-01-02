@@ -137,36 +137,53 @@ def category_members(category):
         continuation = data["continue"]
 
 
+def cookbook_family(title):
+    return re.sub(r"\s*[(\[]\d+[)\]]\s*$", "", title).strip()
+
+
 def wiki_titles():
-    result = defaultdict(list)
+    titles = defaultdict(list)
+    groups = defaultdict(lambda: defaultdict(set))
+
+    def add(category, title, group=None):
+        titles[category].append(title)
+        if group:
+            groups[category][normalize_name(title)].add(group)
+
     for category, config in CATEGORY_CONFIG.items():
         root_members = category_members(config["root"])
         root_titles = [member["title"] for member in root_members]
         excluded = config.get("exclude", set())
         mode = config["mode"]
         if mode == "direct":
-            result[category].extend(title for title in root_titles if title not in excluded)
+            for title in root_titles:
+                if title not in excluded:
+                    add(category, title, cookbook_family(title) if category == "cookbooks" else None)
             continue
         if mode == "containers":
             containers = [title for title in root_titles if title not in excluded]
             containers.extend(config.get("extra", set()))
             for container in dict.fromkeys(containers):
                 target = "shields" if container == "Thrusting Shields" else category
-                children = category_members(container)
-                result[target].extend(member["title"] for member in children)
+                for member in category_members(container):
+                    add(target, member["title"], container)
             continue
         if mode == "suffix":
-            suffix = config["suffix"]
-            containers = {title for title in root_titles if title.endswith(suffix)}
+            containers = {title for title in root_titles if title.endswith(config["suffix"])}
         else:
             containers = config.get("containers", set())
-        result[category].extend(
-            title for title in root_titles if title not in containers and title not in excluded
-        )
+        direct_group = None
+        if category == "armor":
+            direct_group = "Armor Sets"
+        for title in root_titles:
+            if title not in containers and title not in excluded:
+                add(category, title, direct_group)
         for container in sorted(containers):
-            children = category_members(container)
-            result[category].extend(member["title"] for member in children)
-    return {category: list(dict.fromkeys(titles)) for category, titles in result.items()}
+            for member in category_members(container):
+                add(category, member["title"], container)
+    title_result = {category: list(dict.fromkeys(values)) for category, values in titles.items()}
+    group_result = {category: dict(values) for category, values in groups.items()}
+    return title_result, group_result
 
 
 def clean_wikitext(value):
@@ -201,6 +218,15 @@ def location_text(wikitext):
     return clean_wikitext(location_section(wikitext))
 
 
+def spell_group(wikitext):
+    match = re.search(r"(?im)^\s*\|\s*spelltype\s*=\s*(.+)$", wikitext)
+    if not match:
+        return None
+    value = match.group(1).strip()
+    link = re.search(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", value)
+    return link.group(1).strip() if link else clean_wikitext(value)
+
+
 def marker_keys(wikitext):
     map_ids = {
         match.group(1): match.group(2).strip()
@@ -220,9 +246,10 @@ def marker_keys(wikitext):
     return list(dict.fromkeys(keys))
 
 
-def fetch_wiki_items(titles_by_category):
+def fetch_wiki_items(titles_by_category, groups_by_category):
     items = {}
     for category, titles in titles_by_category.items():
+        category_groups = groups_by_category.get(category, {})
         for offset in range(0, len(titles), 30):
             batch = titles[offset:offset + 30]
             if not batch:
@@ -235,10 +262,21 @@ def fetch_wiki_items(titles_by_category):
                 "redirects": "1",
                 "titles": "|".join(batch),
             })
-            for page in data.get("query", {}).get("pages", []):
+            query = data.get("query", {})
+            alias_pairs = []
+            for relation in ("normalized", "redirects"):
+                for mapping in query.get(relation, []):
+                    alias_pairs.append((normalize_name(mapping["from"]), normalize_name(mapping["to"])))
+            for page in query.get("pages", []):
                 if page.get("missing") or not page.get("revisions"):
                     continue
                 page_id = page["pageid"]
+                page_key = normalize_name(page["title"])
+                source_keys = {page_key}
+                for _ in range(3):
+                    for from_key, to_key in alias_pairs:
+                        if to_key in source_keys:
+                            source_keys.add(from_key)
                 slot = page["revisions"][0]["slots"]["main"]
                 wikitext = slot.get("content") or slot.get("*") or ""
                 item = items.setdefault(page_id, {
@@ -246,10 +284,17 @@ def fetch_wiki_items(titles_by_category):
                     "name": page["title"],
                     "wikiUrl": page.get("fullurl") or f"{BASE_URL}{quote(page['title'].replace(' ', '_'))}",
                     "categories": set(),
+                    "groups": set(),
                     "locationText": "",
                     "markerKeys": [],
                 })
                 item["categories"].add(category)
+                for source_key in source_keys:
+                    item["groups"].update(category_groups.get(source_key, set()))
+                if category in {"sorceries", "incantations"}:
+                    group = spell_group(wikitext)
+                    if group:
+                        item["groups"].add(group)
                 if not item["locationText"]:
                     item["locationText"] = location_text(wikitext)
                 item["markerKeys"] = list(dict.fromkeys(item["markerKeys"] + marker_keys(wikitext)))
@@ -290,6 +335,7 @@ def fetch_gesture_items():
             "name": gesture_name,
             "wikiUrl": f"{page_url}#{fragment}",
             "categories": {"gestures"},
+            "groups": set(),
             "locationText": " ".join(value for value in descriptions if value),
             "markerKeys": keys,
         })
@@ -602,6 +648,7 @@ def dedupe_wiki_items(items):
                 pickup for pickup in other["pickups"] if pickup["id"] not in pickup_ids
             )
             canonical["categories"].update(other["categories"])
+            canonical["groups"].update(other["groups"])
             if len(other["locationText"]) > len(canonical["locationText"]):
                 canonical["locationText"] = other["locationText"]
             result.pop(other_id, None)
@@ -611,6 +658,23 @@ def dedupe_wiki_items(items):
 
 def search_name(value):
     return re.sub(r"[^a-z0-9]+", " ", html.unescape(value).lower()).strip()
+
+
+def infer_marker_groups(marker, category, known_groups):
+    padded = f" {search_name(marker['name'])} {search_name(marker['description'])} "
+    matches = []
+    for group in known_groups:
+        variants = {search_name(group)}
+        if len(group) > 3 and group.endswith("s"):
+            variants.add(search_name(group[:-1]))
+        if group == "Torches":
+            variants.add("torch")
+        if any(len(variant) >= 3 and f" {variant} " in padded for variant in variants):
+            matches.append(group)
+    if not matches and category == "armor" and "set" in search_name(marker["name"]).split():
+        if "Armor Sets" in known_groups:
+            matches.append("Armor Sets")
+    return matches
 
 
 def build_location_index(graces):
@@ -684,8 +748,8 @@ def import_data():
     graces_by_id = {grace["id"]: grace for grace in graces}
     location_index = build_location_index(graces)
     markers_by_source_key = {marker["sourceKey"]: marker for marker in all_markers}
-    titles_by_category = wiki_titles()
-    wiki_items = fetch_wiki_items(titles_by_category)
+    titles_by_category, groups_by_category = wiki_titles()
+    wiki_items = fetch_wiki_items(titles_by_category, groups_by_category)
     for gesture in fetch_gesture_items():
         wiki_items[gesture["id"]] = gesture
     claimed = set()
@@ -740,6 +804,7 @@ def import_data():
         item = wiki_items[candidates[0]]
         item["pickups"].append(make_pickup(marker, graces_by_map, location_index, item["locationText"]))
         claimed.add(marker["key"])
+    known_groups = sorted({group for item in wiki_items.values() for group in item["groups"]})
     items = []
     for item in wiki_items.values():
         pickups = sorted(item["pickups"], key=lambda pickup: (pickup["mapId"], int(pickup["markerId"])))
@@ -758,6 +823,7 @@ def import_data():
             "id": item["id"],
             "name": item["name"],
             "categories": sorted(item["categories"]),
+            "groups": sorted(item["groups"]),
             "wikiUrl": item["wikiUrl"],
             "locationText": description,
             **location,
@@ -775,6 +841,7 @@ def import_data():
             "id": f"map:{marker['key']}",
             "name": marker["name"],
             "categories": [category],
+            "groups": infer_marker_groups(marker, category, known_groups),
             "wikiUrl": marker["url"],
             "locationText": marker["description"],
             "graceId": pickup["graceId"],

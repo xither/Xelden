@@ -12,6 +12,35 @@ export function progressFor(items, collected, categoryId = 'all') {
   };
 }
 
+function primaryGroup(item) {
+  return (item.groups || [])[0] || '';
+}
+
+export function compareItems(a, b, sort = 'name') {
+  if (sort === 'group') {
+    const aGroup = primaryGroup(a);
+    const bGroup = primaryGroup(b);
+    if (!aGroup && bGroup) return 1;
+    if (aGroup && !bGroup) return -1;
+    if (aGroup !== bGroup) return aGroup.localeCompare(bGroup);
+  }
+  return a.name.localeCompare(b.name) || (a.id || '').localeCompare(b.id || '');
+}
+
+export function sortItems(items, sort = 'name') {
+  return [...items].sort((a, b) => compareItems(a, b, sort));
+}
+
+export function groupItems(items) {
+  const groups = new Map();
+  for (const item of sortItems(items, 'group')) {
+    const name = primaryGroup(item) || 'Ungrouped';
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(item);
+  }
+  return groups;
+}
+
 function normalizedQuery(value) {
   return value.trim().toLowerCase();
 }
@@ -40,6 +69,7 @@ export function filterItems(items, gracesById, filters, collected) {
   const query = normalizedQuery(filters.query);
   return items.filter((item) => {
     if (filters.category !== 'all' && !item.categories.includes(filters.category)) return false;
+    if (filters.group && filters.group !== 'all' && !(item.groups || []).includes(filters.group)) return false;
     if (filters.status === 'collected' && !collected.has(item.id)) return false;
     if (filters.status === 'remaining' && collected.has(item.id)) return false;
     if (!itemMatchesLocation(item, filters, gracesById)) return false;
@@ -50,6 +80,7 @@ export function filterItems(items, gracesById, filters, collected) {
         item.region,
         item.area,
         item.graceName,
+        (item.groups || []).join(' '),
       ].join(' '));
       if (!haystack.includes(query)) return false;
     }
@@ -105,7 +136,7 @@ export function buildRunGroups(items, gracesById, filters, collected) {
     }
   }
   return [...groups.values()].map((group) => {
-    const entries = [...group.entries.values()].sort((a, b) => a.item.name.localeCompare(b.item.name));
+    const entries = [...group.entries.values()].sort((a, b) => compareItems(a.item, b.item, filters.sort));
     const complete = entries.filter((entry) => entry.collected).length;
     return {
       ...group,

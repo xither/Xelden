@@ -64,10 +64,32 @@ test('all pickups identify their grace assignment method', () => {
   }
 });
 
+test('source subgroups cover weapon classes and related collectible groups', () => {
+  const expected = new Map([
+    ['Dagger', 'Daggers'],
+    ['Longsword', 'Straight Swords'],
+    ['Moonveil', 'Katanas'],
+    ['Giant-Crusher', 'Colossal Weapons'],
+    ["Armorer's Cookbook (1)", "Armorer's Cookbook"],
+    ['Mushroom Set', 'Armor Sets'],
+    ['Comet', 'Glintstone Sorceries'],
+    ['Golden Vow (Spell)', 'Erdtree Incantations'],
+  ]);
+  for (const [name, group] of expected) {
+    assert.deepEqual(itemsByName.get(name)?.groups, [group], name);
+  }
+  for (const category of ['weapons', 'shields', 'armor', 'sorceries', 'cookbooks']) {
+    assert.ok(categoryItems(category).every((item) => item.groups.length > 0), category);
+  }
+  const weaponGroups = new Set(categoryItems('weapons').flatMap((item) => item.groups));
+  assert.ok(weaponGroups.size >= 30);
+  assert.ok(weaponGroups.has('Axes') && weaponGroups.has('Colossal Swords') && weaponGroups.has('Daggers'));
+});
+
 test('real data produces run groups and route suggestions without errors', () => {
   const gracesById = new Map(data.graces.map((grace) => [grace.id, grace]));
   const filters = {
-    query: '', category: 'all', map: 'all', region: 'all', area: 'all', grace: 'all', status: 'remaining',
+    query: '', category: 'all', group: 'all', map: 'all', region: 'all', area: 'all', grace: 'all', status: 'remaining', sort: 'group',
   };
   const groups = buildRunGroups(data.items, gracesById, filters, new Set());
   assert.ok(groups.length >= 300);

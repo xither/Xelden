@@ -32,6 +32,10 @@ for (const item of data.items) {
   for (const category of item.categories) {
     if (!categoryIds.has(category)) errors.push(`Unknown category ${category} on ${item.id}`);
   }
+  if (!Array.isArray(item.groups)) errors.push(`Missing groups array: ${item.id}`);
+  for (const group of item.groups || []) {
+    if (typeof group !== 'string' || !group.trim()) errors.push(`Invalid group on ${item.id}`);
+  }
   for (const pickup of item.pickups) {
     if (pickupIds.has(pickup.id)) errors.push(`Duplicate pickup ID: ${pickup.id}`);
     pickupIds.add(pickup.id);
@@ -50,10 +54,13 @@ for (const category of ['weapons', 'shields', 'armor', 'ashes-of-war', 'sorcerie
 }
 if (data.items.length < 1000) errors.push(`Dataset unexpectedly small: ${data.items.length}`);
 if (pickupIds.size < 1000) errors.push(`Too few mapped pickups: ${pickupIds.size}`);
+const weaponGroups = new Set(data.items.filter((item) => item.categories.includes('weapons')).flatMap((item) => item.groups));
+if (weaponGroups.size < 30) errors.push(`Too few weapon groups: ${weaponGroups.size}`);
 
 if (errors.length) {
   console.error(errors.slice(0, 50).join('\n'));
   process.exit(1);
 }
 
-console.log(`Validated ${data.items.length} items, ${pickupIds.size} pickups, ${data.graces.length} graces, and ${data.categories.length} categories.`);
+const groupCount = new Set(data.items.flatMap((item) => item.groups)).size;
+console.log(`Validated ${data.items.length} items, ${pickupIds.size} pickups, ${data.graces.length} graces, ${data.categories.length} categories, and ${groupCount} groups.`);

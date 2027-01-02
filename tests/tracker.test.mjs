@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildRunGroups,
   filterItems,
+  groupItems,
   progressFor,
+  sortItems,
   suggestRoute,
   validateProgress,
 } from '../src/tracker.js';
@@ -32,33 +34,33 @@ function pickup(id, graceId, x, y) {
 
 const items = [
   {
-    id: 'a', name: 'Dagger', categories: ['weapons'], locationText: 'Murkwater Cave',
+    id: 'a', name: 'Dagger', categories: ['weapons'], groups: ['Daggers'], locationText: 'Murkwater Cave',
     region: 'Limgrave', area: 'Main Limgrave', graceId: 'g1', graceName: 'Gatefront',
     pickups: [pickup('p1', 'g1', 0.1, 0.1)],
   },
   {
-    id: 'b', name: 'Moonveil', categories: ['weapons'], locationText: 'Gael Tunnel',
+    id: 'b', name: 'Moonveil', categories: ['weapons'], groups: ['Katanas'], locationText: 'Gael Tunnel',
     region: 'Caelid', area: 'Caelid', graceId: 'g2', graceName: 'Agheel Lake North',
     pickups: [pickup('p2', 'g2', 0.9, 0.9)],
   },
   {
-    id: 'c', name: 'Golden Seed', categories: ['golden-seeds'], locationText: 'On a corpse',
+    id: 'c', name: 'Golden Seed', categories: ['golden-seeds'], groups: [], locationText: 'On a corpse',
     region: 'Limgrave', area: 'Main Limgrave', graceId: 'g1', graceName: 'Gatefront',
     pickups: [pickup('p3', 'g1', 0.2, 0.1)],
   },
   {
-    id: 'd', name: 'Wiki Cookbook', categories: ['cookbooks'], locationText: 'Near Gatefront',
+    id: 'd', name: 'Wiki Cookbook', categories: ['cookbooks'], groups: ["Armorer's Cookbook"], locationText: 'Near Gatefront',
     region: 'Limgrave', area: 'Main Limgrave', graceId: 'g1', graceName: 'Gatefront', pickups: [],
   },
   {
-    id: 'e', name: 'Two Locations', categories: ['talismans'], locationText: 'Two possible pickups',
+    id: 'e', name: 'Two Locations', categories: ['talismans'], groups: ['Talismans'], locationText: 'Two possible pickups',
     region: 'Limgrave', area: 'Main Limgrave', graceId: 'g1', graceName: 'Gatefront',
     pickups: [pickup('p4', 'g1', 0.3, 0.1), pickup('p5', 'g2', 0.8, 0.8)],
   },
 ];
 
 const filters = (overrides = {}) => ({
-  query: '', category: 'all', map: 'all', region: 'all', area: 'all', grace: 'all', status: 'all',
+  query: '', category: 'all', group: 'all', map: 'all', region: 'all', area: 'all', grace: 'all', status: 'all', sort: 'name',
   ...overrides,
 });
 
@@ -82,6 +84,26 @@ test('filters combine search, category, status, and any matching pickup location
     filterItems(items, gracesById, filters({ grace: 'g2' }), collected).map((item) => item.id),
     ['b', 'e'],
   );
+});
+
+test('filters and searches by source subgroup', () => {
+  assert.deepEqual(
+    filterItems(items, gracesById, filters({ group: 'Daggers' }), new Set()).map((item) => item.id),
+    ['a'],
+  );
+  assert.deepEqual(
+    filterItems(items, gracesById, filters({ query: 'Katanas' }), new Set()).map((item) => item.id),
+    ['b'],
+  );
+});
+
+test('sorts and groups by subgroup with ungrouped items last', () => {
+  const sorted = sortItems(items, 'group');
+  assert.equal(sorted.at(-1).id, 'c');
+  const grouped = groupItems(items);
+  assert.deepEqual([...grouped.keys()], ["Armorer's Cookbook", 'Daggers', 'Katanas', 'Talismans', 'Ungrouped']);
+  assert.deepEqual(grouped.get('Daggers').map((item) => item.id), ['a']);
+  assert.deepEqual(grouped.get('Ungrouped').map((item) => item.id), ['c']);
 });
 
 test('run groups hide collected items everywhere and retain wiki-only acquisitions', () => {

@@ -44,11 +44,15 @@
       <div class="filters">
         <label class="field field--search">
           <span>Search</span>
-          <input id="filter-query" type="search" placeholder="Item, location, or grace" autocomplete="off">
+          <input id="filter-query" type="search" placeholder="Item, group, location, or grace" autocomplete="off">
         </label>
         <label class="field">
           <span>Category</span>
           <select id="filter-category"></select>
+        </label>
+        <label class="field">
+          <span>Group</span>
+          <select id="filter-group"></select>
         </label>
         <label class="field">
           <span>Map</span>
@@ -72,6 +76,13 @@
             <option value="remaining">Remaining</option>
             <option value="collected">Collected</option>
             <option value="all">All</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Sort by</span>
+          <select id="filter-sort">
+            <option value="name">Name</option>
+            <option value="group">Group</option>
           </select>
         </label>
         <button id="clear-filters" class="button button--quiet" type="button">Clear filters</button>

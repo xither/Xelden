@@ -1,7 +1,9 @@
 import {
   buildRunGroups,
   filterItems,
+  groupItems,
   progressFor,
+  sortItems,
   suggestRoute,
   validateProgress,
 } from './tracker.js';
@@ -13,11 +15,13 @@ const GROUP_PAGE_SIZE = 20;
 const defaultFilters = () => ({
   query: '',
   category: 'all',
+  group: 'all',
   map: 'all',
   region: 'all',
   area: 'all',
   grace: 'all',
   status: 'remaining',
+  sort: 'name',
 });
 
 const state = {
@@ -71,8 +75,12 @@ function categoryNames(item) {
 }
 
 function badgeList(item) {
-  return `<div class="badge-list">${categoryNames(item).map((name) => (
-    `<span class="badge">${escapeHtml(name)}</span>`
+  const badges = [
+    ...categoryNames(item).map((name) => ({ name, group: false })),
+    ...(item.groups || []).map((name) => ({ name, group: true })),
+  ];
+  return `<div class="badge-list">${badges.map(({ name, group }) => (
+    `<span class="badge${group ? ' badge--group' : ''}">${escapeHtml(name)}</span>`
   )).join('')}</div>`;
 }
 
@@ -189,6 +197,15 @@ function updateFilterOptions() {
     value: category.id,
     label: category.name,
   })), filters.category, 'All categories');
+  const categoryItems = filters.category === 'all'
+    ? state.data.items
+    : state.data.items.filter((item) => item.categories.includes(filters.category));
+  state.filters.group = setSelectOptions(
+    'filter-group',
+    uniqueOptions(categoryItems.flatMap((item) => item.groups || [])),
+    filters.group,
+    'All groups',
+  );
   state.filters.map = setSelectOptions('filter-map', state.data.maps.map((map) => ({
     value: map.id,
     label: map.name,
@@ -220,11 +237,13 @@ function updateFilterOptions() {
 function syncFilterControls() {
   byId('filter-query').value = state.filters.query;
   byId('filter-category').value = state.filters.category;
+  byId('filter-group').value = state.filters.group;
   byId('filter-map').value = state.filters.map;
   byId('filter-region').value = state.filters.region;
   byId('filter-area').value = state.filters.area;
   byId('filter-grace').value = state.filters.grace;
   byId('filter-status').value = state.filters.status;
+  byId('filter-sort').value = state.filters.sort;
 }
 
 function itemRow(item) {
@@ -258,21 +277,40 @@ function itemRow(item) {
   `;
 }
 
+function collectionTable(items) {
+  return `
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th class="check-cell">Got</th><th>Item</th><th>Region / area / grace</th><th>Acquisition</th></tr></thead>
+        <tbody>${items.map(itemRow).join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderCollection() {
-  const filtered = filterItems(state.data.items, state.gracesById, state.filters, state.collected);
+  const filtered = sortItems(
+    filterItems(state.data.items, state.gracesById, state.filters, state.collected),
+    state.filters.sort,
+  );
   const visible = filtered.slice(0, state.itemLimit);
   byId('collection-count').textContent = `${filtered.length.toLocaleString()} matching items`;
   if (!visible.length) {
     byId('collection-results').innerHTML = '<div class="empty-state">No items match these filters. Try clearing filters or changing the status.</div>';
+  } else if (state.filters.sort === 'group') {
+    const totals = groupItems(filtered);
+    const groups = groupItems(visible);
+    byId('collection-results').innerHTML = [...groups.entries()].map(([name, items]) => `
+      <section class="collection-group">
+        <h3 class="collection-group__title">
+          ${escapeHtml(name)}
+          <span class="collection-group__count">${totals.get(name)?.length || items.length} items</span>
+        </h3>
+        ${collectionTable(items)}
+      </section>
+    `).join('');
   } else {
-    byId('collection-results').innerHTML = `
-      <div class="table-wrapper">
-        <table>
-          <thead><tr><th class="check-cell">Got</th><th>Item</th><th>Region / area / grace</th><th>Acquisition</th></tr></thead>
-          <tbody>${visible.map(itemRow).join('')}</tbody>
-        </table>
-      </div>
-    `;
+    byId('collection-results').innerHTML = collectionTable(visible);
   }
   const showMore = byId('show-more-items');
   showMore.hidden = filtered.length <= state.itemLimit;
@@ -369,12 +407,12 @@ function bindEvents() {
     resetPagination();
     renderResults();
   });
-  const filterIds = ['category', 'map', 'region', 'area', 'grace', 'status'];
+  const filterIds = ['category', 'group', 'map', 'region', 'area', 'grace', 'status', 'sort'];
   for (const name of filterIds) {
     byId(`filter-${name}`).addEventListener('change', (event) => {
       state.filters[name] = event.target.value;
       resetPagination();
-      if (['map', 'region', 'area'].includes(name)) {
+      if (['category', 'map', 'region', 'area'].includes(name)) {
         updateFilterOptions();
         syncFilterControls();
       }
@@ -402,6 +440,7 @@ function bindEvents() {
     if (!button) return;
     state.filters.category = state.filters.category === button.dataset.category ? 'all' : button.dataset.category;
     resetPagination();
+    updateFilterOptions();
     syncFilterControls();
     renderProgress();
     renderResults();
